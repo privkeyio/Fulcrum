@@ -1191,11 +1191,22 @@ void Server::rpc_server_features(Client *c, const RPC::BatchId batchId, const RP
 {
     const bool isBCH = coin == BTC::Coin::BCH;
     const auto rsi = bitcoindmgr->getRpcSupportInfo();
-    emit c->sendResult(batchId, m.id,
-                       makeFeaturesDictForConnection(c, storage->genesisHash(), *options, rsi.hasDSProofRPC,
-                                                     /* cashTokens = */ isBCH,
-                                                     /* rpaStartHeight = */ storage->getConfiguredRpaStartHeight(),
-                                                     rsi.hasSubmitPackageRPC));
+    QVariantMap features = makeFeaturesDictForConnection(c, storage->genesisHash(), *options, rsi.hasDSProofRPC,
+                                                         /* cashTokens = */ isBCH,
+                                                         /* rpaStartHeight = */ storage->getConfiguredRpaStartHeight(),
+                                                         rsi.hasSubmitPackageRPC);
+    // Which side of the BLAKE2b fork this server follows. genesis_hash cannot say: the forked chain keeps the
+    // original's history, genesis included. Reported as the fork point, in the same shape Electrs Pruned uses, so a
+    // client (or a service choosing a backend) can tell the chains apart and check it against the headers it is
+    // then served. Absent on a chain with no extended header, which is itself the answer for that chain.
+    if (const auto fork = storage->blake2bForkPoint())
+        features["blake2b_fork"] = QVariantMap{
+            {"height", unsigned(fork->first)},
+            {"hash", QString::fromLatin1(Util::ToHexFast(fork->second))},
+            {"header_bytes", BTC::GetBlockHeaderSizeV2()},
+            {"block_hash", QStringLiteral("blake2b")},
+        };
+    emit c->sendResult(batchId, m.id, features);
 }
 void Server::rpc_server_peers_subscribe(Client *c, const RPC::BatchId batchId, const RPC::Message &m)
 {
