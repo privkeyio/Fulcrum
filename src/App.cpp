@@ -1934,7 +1934,8 @@ QString App::extendedVersionString(bool justLibs)
     if (!justLibs) {
         ts << applicationName() << " " << applicationVersion() << "\n";
         ts << "Protocol: version min: " << ServerMisc::MinProtocolVersion.toString()
-           << ", version max: " << ServerMisc::MaxProtocolVersion.toString() << "\n";
+           << ", version max: " << ServerMisc::ProtocolVersionHeaderLengths.toString()
+           << " (1.7 not offered; peering up to " << ServerMisc::MaxProtocolVersion.toString() << ")\n";
         if (auto compiler = getCompiler(); !compiler.isEmpty())
             ts << "compiled: " << compiler << "\n";
     }

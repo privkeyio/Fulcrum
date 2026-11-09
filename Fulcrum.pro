@@ -466,6 +466,7 @@ contains(DEFINES, ENABLE_TESTS) {
     SOURCES += \
         tests/BlockHeader_tests.cpp \
         tests/ByteView_tests.cpp \
+        tests/Protocol_tests.cpp \
         tests/Util_tests.cpp \
         tests/VarInt_tests.cpp
 }
