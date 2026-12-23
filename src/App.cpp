@@ -1500,6 +1500,16 @@ void App::parseArgs()
                       "\nsystem resources than the old " + keyDecorated + " option ever was.\n");
     }
 
+    // conf: electrum_1_8
+    if (conf.hasValue("electrum_1_8")) {
+        bool ok{};
+        const bool val = conf.boolValue("electrum_1_8", Options::defaultElectrum18, &ok);
+        if (!ok)
+            throw BadArgs("electrum_1_8: bad value. Specify a boolean value such as 0, 1, true, false, yes, no");
+        options->electrum18 = val;
+        Util::AsyncOnObject(this, [val]{ DebugM("config: electrum_1_8 = ", val); });
+    }
+
     // conf: anon_logs
     if (conf.hasValue("anon_logs")) {
         bool ok{};
@@ -1934,8 +1944,8 @@ QString App::extendedVersionString(bool justLibs)
     if (!justLibs) {
         ts << applicationName() << " " << applicationVersion() << "\n";
         ts << "Protocol: version min: " << ServerMisc::MinProtocolVersion.toString()
-           << ", version max: " << ServerMisc::ProtocolVersionHeaderLengths.toString()
-           << " (1.7 not offered; peering up to " << ServerMisc::MaxProtocolVersion.toString() << ")\n";
+           << ", version max: " << ServerMisc::MaxProtocolVersion.toString()
+           << " (" << ServerMisc::ProtocolVersionHeaderLengths.toString() << " with electrum_1_8 = true; 1.7 not offered)\n";
         if (auto compiler = getCompiler(); !compiler.isEmpty())
             ts << "compiled: " << compiler << "\n";
     }

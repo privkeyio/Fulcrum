@@ -27,9 +27,9 @@
 namespace {
 
 /// The negotiated version as a string, "refused" for an invalid one. `min` empty means a single version was sent.
-QString negotiate(const char *min, const char *max) {
+QString negotiate(const char *min, const char *max, bool offer18 = true) {
     const std::optional<Version> clientMin = min ? std::optional<Version>(Version(QString(min))) : std::nullopt;
-    const Version v = ServerMisc::NegotiateProtocol(clientMin, Version(QString(max)));
+    const Version v = ServerMisc::NegotiateProtocol(clientMin, Version(QString(max)), offer18);
     return v.isValid() ? v.toString() : QStringLiteral("refused");
 }
 
@@ -71,6 +71,17 @@ TEST_CASE(version_range) {
     TEST_CHECK_EQUAL(negotiate("1.8", "1.8"), QString("1.8"));
     TEST_CHECK_EQUAL(negotiate("1.8.1", "2.0"), QString("refused"));
     TEST_CHECK_EQUAL(negotiate("1.6.1", "1.7"), QString("refused"));
+};
+
+TEST_CASE(electrum_1_8_off) {
+    // electrum_1_8 = false (the default): exactly the 1.4 to 1.6 negotiation from before 1.8 was added
+    TEST_CHECK_EQUAL(negotiate(nullptr, "1.6", false), QString("1.6"));
+    TEST_CHECK_EQUAL(negotiate(nullptr, "1.8", false), QString("refused"));
+    TEST_CHECK_EQUAL(negotiate("1.4", "1.6", false), QString("1.6"));
+    TEST_CHECK_EQUAL(negotiate("1.4", "2.0", false), QString("1.6"));
+    TEST_CHECK_EQUAL(negotiate("1.3", "1.8", false), QString("1.6"));
+    TEST_CHECK_EQUAL(negotiate("1.8", "1.8", false), QString("refused"));
+    TEST_CHECK_EQUAL(negotiate("1.7", "2.0", false), QString("refused"));
 };
 
 TEST_CASE(headers_reply_form) {

@@ -47,7 +47,10 @@ namespace ServerMisc
     /// Supported: MinProtocolVersion to MaxProtocolVersion, and ProtocolVersionHeaderLengths. A single version is
     /// accepted if it is one of those. A range gets the highest supported version within it: 1.8 if it reaches 1.8,
     /// else the lower of its top and 1.6; refused if that is below the range's bottom (or below 1.4).
-    Version NegotiateProtocol(std::optional<Version> clientMin, const Version &clientMax);
+    ///
+    /// `offerHeaderLengths` false (the default of the `electrum_1_8` option) leaves 1.8 out: only 1.4 to 1.6 are
+    /// offered, as before this change.
+    Version NegotiateProtocol(std::optional<Version> clientMin, const Version &clientMax, bool offerHeaderLengths = true);
 
     /// Whether `blockchain.block.headers` answers with a list of hex headers rather than one concatenated hex string:
     /// a list from 1.6 (as Fulcrum has since 1.6), and the concatenated string again at 1.8. A 1.8 client reads

@@ -302,6 +302,13 @@ public:
     static constexpr bool defaultAnonLogs = false;
     bool anonLogs = defaultAnonLogs; ///< if true, we hide IP addresses, Bitcoin addresses, and txid's from the Log()
 
+    // config: electrum_1_8
+    /// Offer Electrum protocol 1.8 (draft "variable-length block headers") to clients, beside 1.4 to 1.6. Off by
+    /// default because the draft is not final: a client asking for a range up to 2.0 would otherwise jump from 1.6
+    /// to 1.8, whose blockchain.block.headers reply has another shape.
+    static constexpr bool defaultElectrum18 = false;
+    bool electrum18 = defaultElectrum18;
+
     // CLI: --pidfile
     // config: pidfile
     QString pidFileAbsPath; ///< If non-empty, app will write PID to this file and delete this file on shutdown

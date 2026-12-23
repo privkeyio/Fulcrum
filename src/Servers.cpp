@@ -1195,10 +1195,11 @@ void Server::rpc_server_features(Client *c, const RPC::BatchId batchId, const RP
                                                          /* cashTokens = */ isBCH,
                                                          /* rpaStartHeight = */ storage->getConfiguredRpaStartHeight(),
                                                          rsi.hasSubmitPackageRPC);
-    // Clients may also negotiate 1.8 (variable-length headers), on every chain. protocol_min/protocol_max cannot say
+    // With electrum_1_8 on, clients may also negotiate 1.8 (variable-length headers), on every chain. protocol_min/protocol_max cannot say
     // that 1.7 is not offered; a client asking for a range gets the highest version this server has in it. Set here
     // rather than in makeFeaturesDictForConnection, which PeerMgr shares and which keeps MaxProtocolVersion.
-    features["protocol_max"] = ServerMisc::ProtocolVersionHeaderLengths.toString();
+    if (options->electrum18)
+        features["protocol_max"] = ServerMisc::ProtocolVersionHeaderLengths.toString();
     // Which side of the BLAKE2b fork this server follows. genesis_hash cannot say: the forked chain keeps the
     // original's history, genesis included. Reported as the fork point, in the same shape Electrs Pruned uses, so a
     // client (or a service choosing a backend) can tell the chains apart and check it against the headers it is
@@ -1264,10 +1265,10 @@ void Server::rpc_server_version(Client *c, const RPC::BatchId batchId, const RPC
         if (!cMin.isValid() || !cMax.isValid() || cMin > cMax)
             throw RPCErrorWithDisconnect(QString("Bad version tuple: %1").arg(sl.join(", ")));
 
-        pver = ServerMisc::NegotiateProtocol(cMin, cMax); // 1.4 to 1.6, or 1.8 (see ServerMisc.h)
+        pver = ServerMisc::NegotiateProtocol(cMin, cMax, options->electrum18); // 1.4 to 1.6, or 1.8 if enabled (see ServerMisc.h)
     } else {
         // try and parse version, see Version.cpp, QString constructor.
-        pver = ServerMisc::NegotiateProtocol(std::nullopt, Version(l[1].toString().left(kMaxServerVersionLen)));
+        pver = ServerMisc::NegotiateProtocol(std::nullopt, Version(l[1].toString().left(kMaxServerVersionLen)), options->electrum18);
     }
     if (!pver.isValid())
         throw RPCErrorWithDisconnect("Unsupported protocol version");
