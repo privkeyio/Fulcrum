@@ -2822,6 +2822,49 @@ void Storage::deleteHeadersPastHeight(rocksdb::WriteBatch &batch, BlockHeight he
         throw InternalError("header truncate resulted in an unexepected value");
 }
 
+auto Storage::blake2bForkPoint() const -> std::optional<std::pair<BlockHeight, HeaderHash>>
+{
+    Header tipHeader;
+    const auto [tipHeight, tipHash] = latestTip(&tipHeader);
+    if (tipHeight < 0 || !BTC::IsHeaderV2(tipHeader))
+        return std::nullopt; // no extended header in this chain, or not yet
+    // Unchanged tip, unchanged answer: no database reads at all. server.features is answered on the client thread
+    // and can be asked for often.
+    std::optional<std::pair<BlockHeight, HeaderHash>> cached;
+    {
+        std::unique_lock g(forkPointMut);
+        if (forkPointCache && forkPointTip == tipHash)
+            return forkPointCache;
+        cached = forkPointCache;
+    }
+    // The tip moved. The cached answer still holds if the header at its height is the one it names: a header's hash
+    // commits to every header below it, so a reorg at or below the fork point changes it. Reads happen outside the
+    // lock.
+    const auto hashAt = [this](BlockHeight h) -> std::optional<HeaderHash> {
+        if (const auto hdr = headerForHeight(h)) return BTC::HeaderHashRev(*hdr);
+        return std::nullopt;
+    };
+    const auto isV2At = [this](unsigned h) -> std::optional<bool> {
+        if (const auto hdr = headerForHeight(h)) return BTC::IsHeaderV2(*hdr);
+        return std::nullopt;
+    };
+    std::optional<std::pair<BlockHeight, HeaderHash>> result;
+    if (cached && int(cached->first) <= tipHeight && hashAt(cached->first) == cached->second)
+        result = cached;
+    else if (const auto height = BTC::FindFirstV2Height(unsigned(tipHeight), isV2At)) {
+        // The search assumes every header from the first extended one on is extended, which is how the chain
+        // activates; a crafted chain need not be. Report only a height whose predecessor is legacy, so the answer is
+        // at least a real switch from legacy to extended headers.
+        const bool predecessorLegacy = *height == 0 || isV2At(*height - 1) == std::optional<bool>(false);
+        if (const auto hash = predecessorLegacy ? hashAt(*height) : std::nullopt)
+            result.emplace(*height, *hash);
+    }
+    std::unique_lock g(forkPointMut);
+    forkPointCache = result;
+    forkPointTip = tipHash;
+    return result;
+}
+
 auto Storage::headerForHeight(BlockHeight height, QString *err, HeaderHash *hashOut) const -> std::optional<Header>
 {
     std::optional<Header> ret;
