@@ -2833,7 +2833,7 @@ auto Storage::blake2bForkPoint() const -> std::optional<std::pair<BlockHeight, H
     std::optional<std::pair<BlockHeight, HeaderHash>> cached;
     {
         std::unique_lock g(forkPointMut);
-        if (forkPointCache && forkPointTip == tipHash)
+        if (forkPointTip == tipHash)
             return forkPointCache;
         cached = forkPointCache;
     }
@@ -2855,10 +2855,14 @@ auto Storage::blake2bForkPoint() const -> std::optional<std::pair<BlockHeight, H
         // The search assumes every header from the first extended one on is extended, which is how the chain
         // activates; a crafted chain need not be. Report only a height whose predecessor is legacy, so the answer is
         // at least a real switch from legacy to extended headers.
-        const bool predecessorLegacy = *height == 0 || isV2At(*height - 1) == std::optional<bool>(false);
-        if (const auto hash = predecessorLegacy ? hashAt(*height) : std::nullopt)
+        const auto predecessorV2 = *height == 0 ? std::optional<bool>(false) : isV2At(*height - 1);
+        const auto hash = hashAt(*height);
+        if (!predecessorV2 || !hash)
+            return std::nullopt; // a read failed: not cached, so the next call tries again
+        if (!*predecessorV2)
             result.emplace(*height, *hash);
-    }
+    } else
+        return std::nullopt; // as above
     std::unique_lock g(forkPointMut);
     forkPointCache = result;
     forkPointTip = tipHash;

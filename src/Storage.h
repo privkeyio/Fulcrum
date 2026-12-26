@@ -136,7 +136,7 @@ public:
     /// Where this chain switched to extended (BLAKE2b) headers: the height of the first one and its block hash (reversed,
     /// as bitcoind renders it). nullopt on a chain with no extended header, or one whose tip has not reached it yet.
     /// Thread safe. Found by binary search over the stored headers the first time, then cached; a cached answer is
-    /// re-checked against the stored header on each call, so a reorg across the fork point cannot leave it stale.
+    /// re-checked against the stored header when the tip changes, so a reorg across the fork point cannot leave it stale.
     std::optional<std::pair<BlockHeight, HeaderHash>> blake2bForkPoint() const;
 
     /// Implicitly takes a lock to return this. Thread safe. Breakdown of info returned:
