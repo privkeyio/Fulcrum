@@ -35,8 +35,10 @@
 #include <algorithm>
 #include <cstddef> // for std::byte, etc
 #include <cstring> // for memcpy
+#include <functional>
 #include <ios>
 #include <iterator>
+#include <optional>
 #include <type_traits>
 #include <utility> // for pair, etc
 
@@ -166,6 +168,13 @@ namespace BTC
     }
     /// True iff `hdr` is a complete, correctly-sized serialized header.
     inline bool IsHeaderSizeOk(const QByteArray &hdr) noexcept { return hdr.size() == GetBlockHeaderSize(hdr); }
+
+    /// The height of the first extended (BLAKE2b) header in a chain whose tip is at height `tip`, found by binary
+    /// search, so it needs no activation height compiled in and is right on a regtest chain as on mainnet. Relies on
+    /// every header from the first extended one onward being extended, which is how the chain activates.
+    /// `isV2At(h)` says whether the header at height h is extended, or nullopt if it could not be read.
+    /// Returns nullopt if the tip is not extended (this chain has no fork point, or has not reached it) or a read fails.
+    std::optional<unsigned> FindFirstV2Height(unsigned tip, const std::function<std::optional<bool>(unsigned)> &isV2At);
 
     /// Returns the sha256 double hash (not reveresed -- little endian) of the input QByteArray. The results are copied
     /// once from the hasher into the returned QByteArray.  This is faster than obtaining a uint256 from bitcoin::Hash

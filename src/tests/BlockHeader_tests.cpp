@@ -207,4 +207,31 @@ TEST_CASE(header_hash_dispatch) {
     Log() << "HeaderHash dispatches on the header, and refuses one flagged extended that is not";
 };
 
+TEST_CASE(fork_point_search) {
+    // BTC::FindFirstV2Height backs server.features' blake2b_fork. A chain is modelled by its activation height:
+    // headers below it are legacy, headers from it on are extended.
+    unsigned reads = 0;
+    const auto chain = [&reads](std::optional<unsigned> activation) {
+        return [&reads, activation](unsigned h) -> std::optional<bool> { ++reads; return activation && h >= *activation; };
+    };
+    // the BLAKE2b mainnet split, read at a recent tip, in about log2(tip) reads rather than a scan
+    reads = 0;
+    TEST_CHECK(BTC::FindFirstV2Height(981133, chain(961640u)) == std::optional<unsigned>(961640));
+    TEST_CHECK(reads <= 22);
+    // the SHA256 chain, and a BLAKE2b chain still below activation: no fork point
+    TEST_CHECK(!BTC::FindFirstV2Height(981133, chain(std::nullopt)));
+    TEST_CHECK(!BTC::FindFirstV2Height(961639, chain(961640u)));
+    // edges: activation exactly at the tip, at height 1, and a chain extended from genesis
+    TEST_CHECK(BTC::FindFirstV2Height(961640, chain(961640u)) == std::optional<unsigned>(961640));
+    TEST_CHECK(BTC::FindFirstV2Height(200, chain(1u)) == std::optional<unsigned>(1));
+    TEST_CHECK(BTC::FindFirstV2Height(0, chain(0u)) == std::optional<unsigned>(0));
+    // a regtest activation height, which nothing may assume
+    TEST_CHECK(BTC::FindFirstV2Height(25, chain(10u)) == std::optional<unsigned>(10));
+    // an unreadable header gives no answer rather than a wrong one
+    // the first probe is the midpoint
+    const auto unreadable = [](unsigned h) -> std::optional<bool> { if (h == 981133 / 2) return std::nullopt; return h >= 961640; };
+    TEST_CHECK(!BTC::FindFirstV2Height(981133, unreadable));
+    Log() << "FindFirstV2Height finds the first extended header by binary search";
+};
+
 TEST_SUITE_END()

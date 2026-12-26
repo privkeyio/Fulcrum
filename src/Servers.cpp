@@ -1191,11 +1191,27 @@ void Server::rpc_server_features(Client *c, const RPC::BatchId batchId, const RP
 {
     const bool isBCH = coin == BTC::Coin::BCH;
     const auto rsi = bitcoindmgr->getRpcSupportInfo();
-    emit c->sendResult(batchId, m.id,
-                       makeFeaturesDictForConnection(c, storage->genesisHash(), *options, rsi.hasDSProofRPC,
-                                                     /* cashTokens = */ isBCH,
-                                                     /* rpaStartHeight = */ storage->getConfiguredRpaStartHeight(),
-                                                     rsi.hasSubmitPackageRPC));
+    QVariantMap features = makeFeaturesDictForConnection(c, storage->genesisHash(), *options, rsi.hasDSProofRPC,
+                                                         /* cashTokens = */ isBCH,
+                                                         /* rpaStartHeight = */ storage->getConfiguredRpaStartHeight(),
+                                                         rsi.hasSubmitPackageRPC);
+    // With electrum_1_8 on, clients may also negotiate 1.8 (variable-length headers), on every chain. protocol_min/protocol_max cannot say
+    // that 1.7 is not offered; a client asking for a range gets the highest version this server has in it. Set here
+    // rather than in makeFeaturesDictForConnection, which PeerMgr shares and which keeps MaxProtocolVersion.
+    if (options->electrum18)
+        features["protocol_max"] = ServerMisc::ProtocolVersionHeaderLengths.toString();
+    // Which side of the BLAKE2b fork this server follows. genesis_hash cannot say: the forked chain keeps the
+    // original's history, genesis included. Reported as the fork point, in the same shape Electrs Pruned uses, so a
+    // client (or a service choosing a backend) can tell the chains apart and check it against the headers it is
+    // then served. Absent on a chain with no extended header, which is itself the answer for that chain.
+    if (const auto fork = storage->blake2bForkPoint())
+        features["blake2b_fork"] = QVariantMap{
+            {"height", unsigned(fork->first)},
+            {"hash", QString::fromLatin1(Util::ToHexFast(fork->second))},
+            {"header_bytes", BTC::GetBlockHeaderSizeV2()},
+            {"block_hash", QStringLiteral("blake2b")},
+        };
+    emit c->sendResult(batchId, m.id, features);
 }
 void Server::rpc_server_peers_subscribe(Client *c, const RPC::BatchId batchId, const RPC::Message &m)
 {
@@ -1249,13 +1265,12 @@ void Server::rpc_server_version(Client *c, const RPC::BatchId batchId, const RPC
         if (!cMin.isValid() || !cMax.isValid() || cMin > cMax)
             throw RPCErrorWithDisconnect(QString("Bad version tuple: %1").arg(sl.join(", ")));
 
-        pver = std::min(cMax, ServerMisc::MaxProtocolVersion);
-        if (pver < std::max(cMin, ServerMisc::MinProtocolVersion))
-            pver = Version();
+        pver = ServerMisc::NegotiateProtocol(cMin, cMax, options->electrum18); // 1.4 to 1.6, or 1.8 if enabled (see ServerMisc.h)
     } else {
-        pver = l[1].toString().left(kMaxServerVersionLen); // try and parse version, see Version.cpp, QString constructor.
+        // try and parse version, see Version.cpp, QString constructor.
+        pver = ServerMisc::NegotiateProtocol(std::nullopt, Version(l[1].toString().left(kMaxServerVersionLen)), options->electrum18);
     }
-    if (!pver.isValid() || pver < ServerMisc::MinProtocolVersion || pver > ServerMisc::MaxProtocolVersion)
+    if (!pver.isValid())
         throw RPCErrorWithDisconnect("Unsupported protocol version");
 
     c->info.userAgent = l[0].toString().left(kMaxServerVersionLen);
@@ -1352,7 +1367,8 @@ void Server::rpc_blockchain_block_headers(Client *c, const RPC::BatchId batchId,
             throw RPCError(QString("header height + (count - 1) %1 must be <= cp_height %2 which must be <= chain height %3")
                            .arg(height + (count - 1)).arg(cp_height).arg(tip));
     }
-    const bool headersAsList = c->info.protocolVersion >= Version{1, 6, 0}; // in protocol 1.6.0 we return a list, not a concatenated string
+    // A list of hex headers from protocol 1.6, a concatenated string below 1.6 and again at 1.8 (see ServerMisc.h)
+    const bool headersAsList = ServerMisc::HeadersAsList(c->info.protocolVersion);
     generic_do_async(c, batchId, m.id, [height, count, cp_height, headersAsList, this] {
         // EX doesn't seem to return error here if invalid height/no results, so we will do same.
         const auto hdrs = storage->headersFromHeight(height, std::min(count, MAX_COUNT));
@@ -1372,7 +1388,7 @@ void Server::rpc_blockchain_block_headers(Client *c, const RPC::BatchId batchId,
             return hdr;
         };
         if (headersAsList) {
-            // Protocol version 1.6.0 and above, return a list of hex headers
+            // Protocol version 1.6 up to (not including) 1.8, return a list of hex headers
             QVariantList headers;
             headers.reserve(nHdrs);
             for (size_t i = 0; i < nHdrs; ++i) {
@@ -1381,7 +1397,7 @@ void Server::rpc_blockchain_block_headers(Client *c, const RPC::BatchId batchId,
             }
             resp["headers"] = headers;
         } else {
-            // Protocol version < 1.6.0, return a concatenated string of header hex. Note that with the BLAKE2b
+            // Protocol version < 1.6.0 or >= 1.8, return a concatenated string of header hex. Note that with the BLAKE2b
             // past the activation headers are no longer all the same size, so this blob must be split by reading each
             // header's version field, rather than at a fixed stride.
             size_t totalHexSz = 0;

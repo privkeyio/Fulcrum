@@ -133,6 +133,12 @@ public:
     /// Convenience. Given a block height, return the block hash.
     std::optional<HeaderHash> hashForHeight(BlockHeight height, QString *err = nullptr) const;
 
+    /// Where this chain switched to extended (BLAKE2b) headers: the height of the first one and its block hash (reversed,
+    /// as bitcoind renders it). nullopt on a chain with no extended header, or one whose tip has not reached it yet.
+    /// Thread safe. Found by binary search over the stored headers the first time, then cached; a cached answer is
+    /// re-checked against the stored header on each call, so a reorg across the fork point cannot leave it stale.
+    std::optional<std::pair<BlockHeight, HeaderHash>> blake2bForkPoint() const;
+
     /// Implicitly takes a lock to return this. Thread safe. Breakdown of info returned:
     ///   .first - the latest valid height we have synched or -1 if no headers.
     ///   .second - the latest valid chainTip 32-byte sha256 double hash of the header (the chainTip as it's called in
@@ -498,6 +504,10 @@ protected:
     bool isRpaNeedsFullCheck() const;
 
 private:
+    mutable std::mutex forkPointMut; ///< guards forkPointCache and forkPointTip
+    mutable std::optional<std::pair<BlockHeight, HeaderHash>> forkPointCache; ///< see blake2bForkPoint()
+    mutable HeaderHash forkPointTip; ///< the tip forkPointCache was last confirmed against
+
     const std::shared_ptr<const Options> options;
     const std::unique_ptr<ScriptHashSubsMgr> subsmgr;
     const std::unique_ptr<DSProofSubsMgr> dspsubsmgr;
