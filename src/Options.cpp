@@ -191,6 +191,8 @@ QVariantMap Options::toMap() const
     m["max_batch"] = maxBatch;
     // anon_logs
     m["anon_logs"] = anonLogs;
+    // electrum_1_8
+    m["electrum_1_8"] = electrum18;
     // pidfile
     m["pidfile"] = pidFileAbsPath;
 
